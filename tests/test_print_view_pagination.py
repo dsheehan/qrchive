@@ -1,12 +1,19 @@
 from html.parser import HTMLParser
 
 
-class PrintPageParser(HTMLParser):
+class GridParser(HTMLParser):
+    """Parses the server-rendered grid structure.
+
+    Print-page grouping is done client-side at print time; the server renders
+    all cards in a single flat row inside #devicesGrid.
+    """
+
     def __init__(self):
         super().__init__()
-        self._print_page_depth = 0
-        self._print_page_stack = []
-        self.page_card_counts = []
+        self._in_devices_grid = False
+        self._depth = 0
+        self.total_card_count = 0
+        self.print_page_count = 0
 
     def handle_starttag(self, tag, attrs):
         if tag != "div":
@@ -14,23 +21,25 @@ class PrintPageParser(HTMLParser):
 
         attrs_dict = dict(attrs)
         classes = set(attrs_dict.get("class", "").split())
-        is_print_page = "print-page" in classes
-        self._print_page_stack.append(is_print_page)
+        id_ = attrs_dict.get("id", "")
 
-        if is_print_page:
-            self._print_page_depth += 1
-            self.page_card_counts.append(0)
+        if id_ == "devicesGrid":
+            self._in_devices_grid = True
+            self._depth = 0
 
-        if self._print_page_depth > 0 and "device-card-col" in classes:
-            self.page_card_counts[-1] += 1
+        if self._in_devices_grid:
+            self._depth += 1
+            if "device-card-col" in classes:
+                self.total_card_count += 1
+            if "print-page" in classes:
+                self.print_page_count += 1
 
     def handle_endtag(self, tag):
-        if tag != "div" or not self._print_page_stack:
+        if tag != "div" or not self._in_devices_grid:
             return
-
-        was_print_page = self._print_page_stack.pop()
-        if was_print_page:
-            self._print_page_depth -= 1
+        self._depth -= 1
+        if self._depth <= 0:
+            self._in_devices_grid = False
 
 
 def _build_test_csv(total_rows):
@@ -43,13 +52,17 @@ def _build_test_csv(total_rows):
     return "".join(rows)
 
 
-def test_print_view_renders_three_pages_for_36_cards(client, matter_data_path):
-    path = matter_data_path(_build_test_csv(36))
+def test_print_view_renders_all_cards_in_flat_grid(client, matter_data_path):
+    """Grid cards are rendered in a single flat row; print-page grouping is
+    done client-side at print time, so no .print-page divs should appear in
+    the server-rendered HTML."""
+    matter_data_path(_build_test_csv(36))
 
     response = client.get("/")
     assert response.status_code == 200
 
-    parser = PrintPageParser()
+    parser = GridParser()
     parser.feed(response.data.decode("utf-8"))
 
-    assert parser.page_card_counts == [16, 16, 4]
+    assert parser.total_card_count == 36
+    assert parser.print_page_count == 0

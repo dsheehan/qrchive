@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Deleted no longer needed `primary key.md` notes
 
+### Fixed
+- Fixed grid view rendering staggered rows when filtering is active. The grid now uses a single flat row container instead of pre-split page divs, so filtering never leaves partially-filled rows. Print paging is preserved by dynamically regrouping visible cards into `print-page` chunks (16 per page) at print time, then restoring the flat layout afterwards.
+
 ## [0.20.0] - 2026-08-11
 
 ### Added

@@ -47,8 +47,24 @@ def test_print_view_has_4x4_grid_layout_for_full_pages(live_server, page):
     page.goto(f"{base_url}/", wait_until="networkidle")
     page.evaluate("window.setView('grid')")
     page.wait_for_timeout(500)
+
+    # Emulate print media before regrouping so CSS grid layout is active when
+    # the extractor measures card positions via getBoundingClientRect().
     page.emulate_media(media="print")
-    layout = _extract_grid_layout_from_dom(page)
+
+    # Inject the layout extractor as a named function, then override window.print
+    # to capture the DOM layout at the moment printGrid() regroups cards into
+    # .print-page chunks (before the flat structure is restored).
+    extractor_js = _load_js("extract_grid_layout_from_dom.js")
+    page.evaluate(f"window._extractLayout = {extractor_js}")
+    page.evaluate("""
+        window._capturedLayout = null;
+        window.print = () => { window._capturedLayout = window._extractLayout(); };
+        window.printGrid();
+    """)
+    page.wait_for_timeout(600)
+
+    layout = page.evaluate("window._capturedLayout || []")
     fd, pdf_path = tempfile.mkstemp(suffix=".pdf")
     os.close(fd)
     try:

@@ -765,10 +765,37 @@ window.addEventListener("popstate", (event) => {
         } else {
             renderGridQRCodes();
         }
-        
+
         // Short delay to ensure everything is rendered before print dialog
         setTimeout(() => {
+            const grid = document.getElementById('devicesGrid');
+            const flatRow = grid.querySelector('.row');
+            if (!flatRow) { window.print(); return; }
+
+            // Collect all cards (preserving order), split into visible and hidden
+            const PAGE_SIZE = 16;
+            const allCards = Array.from(flatRow.querySelectorAll('.device-card-col'));
+            const visibleCards = allCards.filter(c => !c.classList.contains('d-none'));
+
+            // Build print-page chunks from visible cards only and replace the flat row
+            const pages = [];
+            for (let i = 0; i < visibleCards.length; i += PAGE_SIZE) {
+                const page = document.createElement('div');
+                page.className = 'print-page';
+                visibleCards.slice(i, i + PAGE_SIZE).forEach(c => page.appendChild(c));
+                pages.push(page);
+            }
+            grid.innerHTML = '';
+            pages.forEach(p => grid.appendChild(p));
+
             window.print();
+
+            // Restore flat structure with all cards (visible + hidden) after printing
+            const restored = document.createElement('div');
+            restored.className = 'row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4';
+            allCards.forEach(c => restored.appendChild(c));
+            grid.innerHTML = '';
+            grid.appendChild(restored);
         }, 300);
     };
 
